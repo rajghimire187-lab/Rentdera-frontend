@@ -1,0 +1,140 @@
+import { useState, useEffect, useRef } from "react";
+import { useAuth } from "../context/AuthContext";
+import { messagesApi } from "../api";
+import { Icon, Btn, PageLoader, SectionHeader, Avatar } from "../components/UI";
+import { errMsg, initials } from "../utils/helpers";
+
+export default function Messages() {
+  const { user } = useAuth();
+  const [convos,  setConvos]  = useState([]);
+  const [active,  setActive]  = useState(null);
+  const [msgs,    setMsgs]    = useState([]);
+  const [text,    setText]    = useState("");
+  const [loading, setLoading] = useState(true);
+  const [msgLoad, setMsgLoad] = useState(false);
+  const [sending, setSending] = useState(false);
+  const bottomRef = useRef(null);
+
+  const loadConvos = () => {
+    messagesApi.getConversations()
+      .then(r => setConvos(r.data?.data?.conversations || []))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { loadConvos(); }, []);
+
+  const selectConvo = async (c) => {
+    setActive(c); setMsgLoad(true); setMsgs([]);
+    try {
+      const r = await messagesApi.getMessages(c.id, { limit:50 });
+      setMsgs(r.data?.data || []);
+    } catch {}
+    setMsgLoad(false);
+  };
+
+  const send = async () => {
+    if (!text.trim() || !active) return;
+    const content = text.trim();
+    setText("");
+    setSending(true);
+    try {
+      const r = await messagesApi.sendMessage(active.id, content);
+      if (r.data?.data?.message) setMsgs(m => [...m, r.data.data.message]);
+      loadConvos();
+    } catch {}
+    setSending(false);
+  };
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior:"smooth" }); }, [msgs]);
+
+  const other = (c) => c?.participants?.find(p => p.id !== user?.id);
+
+  return (
+    <div>
+      <SectionHeader title="Messages" />
+      <div style={{ background:"var(--surface)", border:"1px solid var(--border)", borderRadius:"var(--radius-lg)", display:"flex", minHeight:520, overflow:"hidden" }}>
+
+        {/* Conversation list */}
+        <div style={{ width:280, borderRight:"1px solid var(--border)", flexShrink:0, overflowY:"auto" }}>
+          {loading ? (
+            <div style={{ padding:24, display:"flex", justifyContent:"center" }}><PageLoader /></div>
+          ) : convos.length === 0 ? (
+            <div style={{ padding:24, fontSize:14, color:"var(--ink-muted)", textAlign:"center" }}>No conversations yet.</div>
+          ) : convos.map(c => {
+            const o = other(c);
+            const lastMsg = c.messages?.[0];
+            const isActive = active?.id === c.id;
+            return (
+              <div key={c.id} onClick={() => selectConvo(c)}
+                style={{ display:"flex", gap:12, padding:"14px 16px", cursor:"pointer", background: isActive ? "var(--cream)" : "transparent", borderBottom:"1px solid var(--border)", alignItems:"center", transition:"background var(--t)" }}>
+                <Avatar user={o} size={38} />
+                <div style={{ flex:1, minWidth:0 }}>
+                  <div style={{ fontWeight:600, fontSize:14 }}>{o?.firstName} {o?.lastName}</div>
+                  <div style={{ fontSize:12, color:"var(--ink-muted)", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                    {lastMsg?.content || "Start a conversation"}
+                  </div>
+                </div>
+                {(c.unreadCount || 0) > 0 && (
+                  <span style={{ background:"var(--gold)", color:"var(--ink)", borderRadius:"50%", width:18, height:18, display:"flex", alignItems:"center", justifyContent:"center", fontSize:10, fontWeight:700, flexShrink:0 }}>
+                    {c.unreadCount}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Chat panel */}
+        <div style={{ flex:1, display:"flex", flexDirection:"column", minWidth:0 }}>
+          {!active ? (
+            <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:"var(--ink-muted)", fontSize:15 }}>
+              Select a conversation to start messaging
+            </div>
+          ) : <>
+            {/* Chat header */}
+            <div style={{ padding:"14px 20px", borderBottom:"1px solid var(--border)", display:"flex", alignItems:"center", gap:12, background:"var(--surface)" }}>
+              <Avatar user={other(active)} size={36} />
+              <div>
+                <div style={{ fontWeight:600, fontSize:15 }}>{other(active)?.firstName} {other(active)?.lastName}</div>
+                <div style={{ fontSize:12, color:"var(--ink-muted)", textTransform:"capitalize" }}>{other(active)?.role?.toLowerCase()}</div>
+              </div>
+            </div>
+
+            {/* Messages */}
+            <div style={{ flex:1, padding:20, overflowY:"auto", display:"flex", flexDirection:"column", gap:12 }}>
+              {msgLoad ? <PageLoader /> : msgs.length === 0 ? (
+                <div style={{ textAlign:"center", color:"var(--ink-muted)", fontSize:14, marginTop:40 }}>No messages yet. Say hello!</div>
+              ) : msgs.map(m => {
+                const isMine = m.senderId === user?.id || m.sender?.id === user?.id;
+                return (
+                  <div key={m.id} style={{ display:"flex", flexDirection:"column", alignItems: isMine ? "flex-end" : "flex-start" }}>
+                    <div style={{ maxWidth:"70%", padding:"10px 14px", borderRadius:12, fontSize:14, lineHeight:1.5, background: isMine ? "var(--ink)" : "var(--cream)", color: isMine ? "white" : "var(--ink)", borderBottomRightRadius: isMine ? 4 : 12, borderBottomLeftRadius: isMine ? 12 : 4 }}>
+                      {m.content}
+                    </div>
+                    <div style={{ fontSize:11, color:"var(--ink-muted)", marginTop:4 }}>
+                      {new Date(m.createdAt).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" })}
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={bottomRef} />
+            </div>
+
+            {/* Input */}
+            <div style={{ padding:"12px 16px", borderTop:"1px solid var(--border)", display:"flex", gap:8, background:"var(--surface)" }}>
+              <input
+                value={text}
+                onChange={e => setText(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && !e.shiftKey && send()}
+                placeholder="Type a message… (Enter to send)"
+                style={{ flex:1, padding:"10px 14px", border:"1.5px solid var(--border)", borderRadius:"var(--radius)", fontSize:14, fontFamily:"'DM Sans',sans-serif", outline:"none", background:"var(--surface)" }}
+              />
+              <Btn variant="primary" icon="send" loading={sending} onClick={send}>Send</Btn>
+            </div>
+          </>}
+        </div>
+      </div>
+    </div>
+  );
+}

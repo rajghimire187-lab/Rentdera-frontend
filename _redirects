@@ -1,0 +1,88 @@
+import { useState, useEffect } from "react";
+import { notificationsApi } from "../api";
+import { Icon, Btn, PageLoader, EmptyState, SectionHeader, Alert } from "../components/UI";
+import { errMsg } from "../utils/helpers";
+
+export default function Notifications() {
+  const [notifs,   setNotifs]   = useState([]);
+  const [unread,   setUnread]   = useState(0);
+  const [loading,  setLoading]  = useState(true);
+  const [busy,     setBusy]     = useState(false);
+  const [error,    setError]    = useState("");
+
+  const load = () => {
+    setLoading(true);
+    notificationsApi.getAll().then(r => {
+      setNotifs(r.data?.data?.notifications || []);
+      setUnread(r.data?.data?.unreadCount   || 0);
+    }).catch(() => {}).finally(() => setLoading(false));
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const markAll = async () => {
+    setBusy(true);
+    try { await notificationsApi.markAll(); load(); }
+    catch (e) { setError(errMsg(e)); }
+    setBusy(false);
+  };
+
+  const markOne = async (id) => {
+    try { await notificationsApi.markOne(id); load(); }
+    catch {}
+  };
+
+  const remove = async (id) => {
+    try { await notificationsApi.remove(id); setNotifs(n => n.filter(x => x.id !== id)); }
+    catch (e) { setError(errMsg(e)); }
+  };
+
+  const ICONS = {
+    NEW_APPLICATION:    { icon:"file-text",     bg:"#dbeafe" },
+    APPLICATION_STATUS: { icon:"check-circle",  bg:"#d1fae5" },
+    NEW_VIEWING:        { icon:"calendar",       bg:"#fce7f3" },
+    VIEWING_CONFIRMED:  { icon:"calendar",       bg:"#d1fae5" },
+    PAYMENT_SUCCESS:    { icon:"dollar-sign",    bg:"#d1fae5" },
+    PAYMENT_FAILED:     { icon:"alert-circle",   bg:"#fee2e2" },
+    NEW_MESSAGE:        { icon:"message-circle", bg:"#fff3cd" },
+    WELCOME:            { icon:"home",            bg:"#fff3cd" },
+  };
+
+  return (
+    <div>
+      <SectionHeader
+        title="Notifications"
+        subtitle={`${unread} unread`}
+        action={unread > 0 && <Btn variant="outline" size="sm" loading={busy} onClick={markAll}>Mark All Read</Btn>}
+      />
+      {error && <Alert message={error} onClose={() => setError("")} />}
+
+      {loading ? <PageLoader /> : notifs.length === 0
+        ? <EmptyState icon="bell" title="All caught up!" description="You have no notifications." />
+        : <div style={{ background:"var(--surface)", border:"1px solid var(--border)", borderRadius:"var(--radius-lg)", overflow:"hidden" }}>
+          {notifs.map((n, i) => {
+            const meta = ICONS[n.type] || { icon:"bell", bg:"var(--cream)" };
+            return (
+              <div key={n.id} onClick={() => !n.isRead && markOne(n.id)}
+                style={{ display:"flex", gap:14, padding:"16px 20px", borderBottom: i < notifs.length-1 ? "1px solid var(--border)" : "none", background: n.isRead ? "var(--surface)" : "var(--parchment)", cursor: n.isRead ? "default" : "pointer", transition:"background var(--t)" }}>
+                <div style={{ width:40, height:40, borderRadius:10, background:meta.bg, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                  <Icon name={meta.icon} size={18} style={{ color:"var(--ink-light)" }} />
+                </div>
+                <div style={{ flex:1 }}>
+                  <div style={{ fontWeight: n.isRead ? 400 : 600, fontSize:14, marginBottom:2 }}>{n.title}</div>
+                  <div style={{ fontSize:13, color:"var(--ink-muted)", marginBottom:4 }}>{n.message}</div>
+                  <div style={{ fontSize:11, color:"var(--border-dark)" }}>{new Date(n.createdAt).toLocaleString()}</div>
+                </div>
+                {!n.isRead && <div style={{ width:8, height:8, borderRadius:"50%", background:"var(--gold)", flexShrink:0, marginTop:6 }} />}
+                <button onClick={e => { e.stopPropagation(); remove(n.id); }}
+                  style={{ background:"none", border:"none", cursor:"pointer", color:"var(--ink-muted)", opacity:.5, padding:"0 4px", display:"flex", alignSelf:"flex-start" }}>
+                  <Icon name="x" size={14} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      }
+    </div>
+  );
+}

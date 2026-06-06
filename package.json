@@ -1,0 +1,44 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { propertiesApi } from "../api";
+import PropertyCard from "../components/PropertyCard";
+import { PageLoader, EmptyState, SectionHeader, Btn } from "../components/UI";
+
+export default function Wishlist() {
+  const nav = useNavigate();
+  const [properties, setProperties] = useState([]);
+  const [loading,    setLoading]    = useState(true);
+  const [wishlist,   setWishlist]   = useState(() => {
+    try { return JSON.parse(localStorage.getItem("nestiq_wish") || "[]"); } catch { return []; }
+  });
+
+  useEffect(() => {
+    if (wishlist.length === 0) { setLoading(false); return; }
+    setLoading(true);
+    Promise.all(wishlist.map(id =>
+      propertiesApi.getOne(id).then(r => r.data?.data?.property).catch(() => null)
+    )).then(results => setProperties(results.filter(Boolean))).finally(() => setLoading(false));
+  }, [wishlist.join(",")]);
+
+  const toggleWish = (id) => {
+    const next = wishlist.includes(id) ? wishlist.filter(x => x !== id) : [...wishlist, id];
+    setWishlist(next);
+    localStorage.setItem("nestiq_wish", JSON.stringify(next));
+    if (!next.includes(id)) setProperties(p => p.filter(x => x.id !== id));
+  };
+
+  return (
+    <div>
+      <SectionHeader title="Saved Properties" subtitle={`${wishlist.length} saved`} />
+      {loading ? <PageLoader /> : properties.length === 0
+        ? <EmptyState icon="heart" title="No saved properties" description="Browse listings and tap the heart icon to save properties you love."
+            action={<Btn variant="gold" icon="search" onClick={() => nav("/properties")}>Browse Properties</Btn>} />
+        : <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))", gap:20 }}>
+            {properties.map(p => (
+              <PropertyCard key={p.id} property={p} wishlist={wishlist} onToggleWish={toggleWish} />
+            ))}
+          </div>
+      }
+    </div>
+  );
+}

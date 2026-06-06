@@ -1,0 +1,113 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { Icon, Alert, Btn, Field, Input, Spinner } from "../components/UI";
+import { errMsg } from "../utils/helpers";
+
+const ROLES = [
+  { value:"TENANT",   label:"Tenant",   icon:"🏠", desc:"Looking for a home" },
+  { value:"LANDLORD", label:"Landlord", icon:"🏢", desc:"I have properties" },
+  { value:"AGENT",    label:"Agent",    icon:"🤝", desc:"I manage listings" },
+];
+
+export default function Auth() {
+  const { login, register } = useAuth();
+  const nav = useNavigate();
+  const [mode,  setMode]  = useState("login");
+  const [busy,  setBusy]  = useState(false);
+  const [error, setError] = useState("");
+  const [form,  setForm]  = useState({ firstName:"", lastName:"", email:"", password:"", role:"TENANT" });
+
+  const set = (k) => (e) => { setForm(f => ({ ...f, [k]: e.target.value })); setError(""); };
+
+  const submit = async () => {
+    setBusy(true); setError("");
+    try {
+      const res = mode === "login"
+        ? await login(form.email, form.password)
+        : await register({ firstName:form.firstName, lastName:form.lastName, email:form.email, password:form.password, role:form.role });
+      if (res.success) nav("/dashboard");
+      else setError(res.message || "Failed");
+    } catch (err) {
+      setError(errMsg(err));
+    }
+    setBusy(false);
+  };
+
+  const S = {
+    wrap:  { minHeight:"100vh", background:"var(--ink)", display:"flex", alignItems:"center", justifyContent:"center", padding:20, position:"relative", overflow:"hidden" },
+    blob1: { position:"absolute", top:-100, right:-100, width:400, height:400, background:"var(--gold)", opacity:.06, borderRadius:"50%", pointerEvents:"none" },
+    blob2: { position:"absolute", bottom:-80, left:-80,  width:300, height:300, background:"var(--gold)", opacity:.04, borderRadius:"50%", pointerEvents:"none" },
+    card:  { background:"white", borderRadius:20, padding:40, width:"100%", maxWidth:440, position:"relative", zIndex:1, boxShadow:"var(--shadow-lg)" },
+  };
+
+  return (
+    <div style={S.wrap}>
+      <div style={S.blob1}/><div style={S.blob2}/>
+      <div style={S.card} className="slide-up">
+        {/* Logo */}
+        <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:32, justifyContent:"center" }}>
+          <div style={{ width:40, height:40, background:"var(--gold)", borderRadius:10, display:"flex", alignItems:"center", justifyContent:"center" }}>
+            <Icon name="key" size={20} style={{ color:"var(--ink)" }} />
+          </div>
+          <span style={{ fontFamily:"'Playfair Display',serif", fontSize:24, fontWeight:700 }}>
+            Nest<span style={{ color:"var(--gold-dark)" }}>IQ</span>
+          </span>
+        </div>
+
+        <h2 style={{ textAlign:"center", marginBottom:6 }}>{mode === "login" ? "Welcome back" : "Create account"}</h2>
+        <p style={{ textAlign:"center", fontSize:14, color:"var(--ink-muted)", marginBottom:28 }}>
+          {mode === "login" ? "Sign in to your NestIQ account" : "Join thousands of renters and landlords"}
+        </p>
+
+        <Alert message={error} onClose={() => setError("")} />
+
+        {mode === "register" && (
+          <>
+            <Field label="I am a…">
+              <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:8, marginTop:6 }}>
+                {ROLES.map(r => (
+                  <div key={r.value} onClick={() => setForm(f => ({ ...f, role:r.value }))}
+                    style={{ border:`2px solid ${form.role===r.value ? "var(--gold)" : "var(--border)"}`, background: form.role===r.value ? "#fffbf0" : "var(--surface)", borderRadius:10, padding:"12px 8px", cursor:"pointer", textAlign:"center", transition:"all var(--t)" }}>
+                    <div style={{ fontSize:22, marginBottom:4 }}>{r.icon}</div>
+                    <div style={{ fontSize:12, fontWeight:600, color:"var(--ink)" }}>{r.label}</div>
+                    <div style={{ fontSize:11, color:"var(--ink-muted)" }}>{r.desc}</div>
+                  </div>
+                ))}
+              </div>
+            </Field>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+              <Field label="First Name"><Input value={form.firstName} onChange={set("firstName")} placeholder="Alex" /></Field>
+              <Field label="Last Name"> <Input value={form.lastName}  onChange={set("lastName")}  placeholder="Rivera" /></Field>
+            </div>
+          </>
+        )}
+
+        <Field label="Email">   <Input type="email"    value={form.email}    onChange={set("email")}    placeholder="you@example.com" /></Field>
+        <Field label="Password"><Input type="password" value={form.password} onChange={set("password")} placeholder={mode === "register" ? "Min 8 chars, upper + number" : "••••••••"} /></Field>
+
+        <Btn variant="primary" size="lg" style={{ width:"100%", justifyContent:"center", marginTop:4 }} onClick={submit} loading={busy} icon={mode === "login" ? "log-in" : "user"}>
+          {mode === "login" ? "Sign In" : "Create Account"}
+        </Btn>
+
+        <div style={{ textAlign:"center", marginTop:18, fontSize:14, color:"var(--ink-muted)" }}>
+          {mode === "login" ? <>Don't have an account?{" "}</> : <>Already have an account?{" "}</>}
+          <button onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}
+            style={{ background:"none", border:"none", color:"var(--gold-dark)", fontWeight:600, cursor:"pointer", fontSize:14 }}>
+            {mode === "login" ? "Register" : "Sign in"}
+          </button>
+        </div>
+
+        {mode === "login" && (
+          <div style={{ textAlign:"center", marginTop:16, padding:"12px", background:"var(--parchment)", borderRadius:"var(--radius)", fontSize:12, color:"var(--ink-muted)" }}>
+            Demo logins:<br/>
+            <strong>alex@nestiq.com</strong> / Tenant@1234 &nbsp;|&nbsp;
+            <strong>james@nestiq.com</strong> / Landlord@1234<br/>
+            <strong>sarah@nestiq.com</strong> / Agent@1234 &nbsp;|&nbsp;
+            <strong>admin@nestiq.com</strong> / Admin@1234
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

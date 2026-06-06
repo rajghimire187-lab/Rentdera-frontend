@@ -1,0 +1,116 @@
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import useFetch from "../hooks/useFetch";
+import { StatCard, Card, PageLoader, Avatar, Chip } from "../components/UI";
+import { Icon } from "../components/UI";
+import { fmtPrice, fmtDate, initials } from "../utils/helpers";
+
+export default function Dashboard() {
+  const { user } = useAuth();
+  const nav = useNavigate();
+  const role = user?.role;
+
+  const { data: analytics, loading } = useFetch("/analytics");
+  const { data: notifData }           = useFetch("/notifications");
+  const { data: appsData }            = useFetch("/applications?limit=5");
+
+  const ov     = analytics?.overview || {};
+  const notifs = notifData?.notifications || [];
+  const apps   = appsData?.data || [];
+
+  const hero = {
+    ADMIN:    { eyebrow:"Platform Overview",    cta:"Manage Platform",   icon:"shield",   dest:"/users" },
+    LANDLORD: { eyebrow:"Landlord Dashboard",   cta:"View My Listings",  icon:"building", dest:"/my-listings" },
+    AGENT:    { eyebrow:"Agent Dashboard",      cta:"View My Listings",  icon:"building", dest:"/my-listings" },
+    TENANT:   { eyebrow:"Tenant Dashboard",     cta:"Browse Properties", icon:"search",   dest:"/properties" },
+  }[role] || {};
+
+  return (
+    <div>
+      {/* Hero */}
+      <div style={{ background:"var(--ink)", borderRadius:"var(--radius-lg)", padding:"48px 48px 40px", color:"white", position:"relative", overflow:"hidden", marginBottom:28 }}>
+        <div style={{ position:"absolute", top:-60, right:-60, width:300, height:300, background:"var(--gold)", opacity:.07, borderRadius:"50%", pointerEvents:"none" }} />
+        <div style={{ fontSize:12, fontWeight:600, color:"var(--gold)", textTransform:"uppercase", letterSpacing:"1.5px", marginBottom:12 }}>{hero.eyebrow}</div>
+        <h1 style={{ fontSize:34, marginBottom:12, color:"white" }}>Welcome back,<br />{user?.firstName}!</h1>
+        <p style={{ fontSize:16, color:"rgba(255,255,255,.65)", maxWidth:460, marginBottom:24 }}>
+          Manage listings, track applications, and monitor performance — all in one place.
+        </p>
+        <button onClick={() => nav(hero.dest)}
+          style={{ display:"inline-flex", alignItems:"center", gap:8, padding:"14px 28px", background:"var(--gold)", color:"var(--ink)", borderRadius:"var(--radius)", fontWeight:700, fontSize:16, border:"none", cursor:"pointer" }}>
+          <Icon name={hero.icon} size={18} style={{ color:"var(--ink)" }} />
+          {hero.cta}
+        </button>
+      </div>
+
+      {/* Stats */}
+      {loading ? <PageLoader /> : (
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(200px,1fr))", gap:16, marginBottom:28 }}>
+          {role === "ADMIN" && <>
+            <StatCard icon={<Icon name="users"       size={20}/>} iconBg="#fff3cd" label="Total Users"     value={ov.totalUsers?.toLocaleString()} change={`${ov.newUsersThisMonth||0} new this month`} />
+            <StatCard icon={<Icon name="building"    size={20}/>} iconBg="#d1fae5" label="Active Listings" value={ov.activeListings?.toLocaleString()} />
+            <StatCard icon={<Icon name="dollar-sign" size={20}/>} iconBg="#dbeafe" label="Monthly Revenue" value={fmtPrice(ov.monthlyRevenue)} />
+            <StatCard icon={<Icon name="file-text"   size={20}/>} iconBg="#fce7f3" label="Applications"    value={ov.totalApplications?.toString()} change={`${ov.pendingApplications||0} pending`} />
+          </>}
+          {(role === "LANDLORD" || role === "AGENT") && <>
+            <StatCard icon={<Icon name="building"    size={20}/>} iconBg="#fff3cd" label="My Listings"     value={(ov.totalListings ?? ov.managedListings ?? 0).toString()} />
+            <StatCard icon={<Icon name="eye"         size={20}/>} iconBg="#d1fae5" label="Total Views"     value={(ov.totalViews||0).toLocaleString()} />
+            <StatCard icon={<Icon name="file-text"   size={20}/>} iconBg="#dbeafe" label="Applications"    value={(ov.totalApplications||0).toString()} change={`${ov.pendingApplications||0} pending`} />
+            {role === "AGENT"
+              ? <StatCard icon={<Icon name="award"      size={20}/>} iconBg="#fce7f3" label="Commissions"  value={fmtPrice(ov.totalCommission)} />
+              : <StatCard icon={<Icon name="dollar-sign"size={20}/>} iconBg="#fce7f3" label="Revenue"      value={fmtPrice(ov.totalRevenue)} />}
+          </>}
+          {role === "TENANT" && <>
+            <StatCard icon={<Icon name="file-text" size={20}/>} iconBg="#fff3cd" label="Applications"     value={(ov.totalApplications||0).toString()} />
+            <StatCard icon={<Icon name="calendar"  size={20}/>} iconBg="#d1fae5" label="Upcoming Viewings" value={(ov.upcomingViewings||0).toString()} />
+          </>}
+        </div>
+      )}
+
+      {/* Bottom grid */}
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:20 }}>
+        {/* Recent Applications */}
+        <Card>
+          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
+            <h3 style={{ fontSize:18 }}>Recent Applications</h3>
+            <button onClick={() => nav("/applications")} style={{ fontSize:13, color:"var(--gold-dark)", fontWeight:600, background:"none", border:"none", cursor:"pointer" }}>View All →</button>
+          </div>
+          {apps.length === 0
+            ? <p style={{ fontSize:14, color:"var(--ink-muted)" }}>No applications yet.</p>
+            : apps.map(a => (
+              <div key={a.id} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"12px 0", borderBottom:"1px solid var(--border)" }}>
+                <div style={{ display:"flex", gap:10, alignItems:"center" }}>
+                  <Avatar user={a.tenant} size={34} />
+                  <div>
+                    <div style={{ fontWeight:600, fontSize:14 }}>{a.tenant?.firstName} {a.tenant?.lastName}</div>
+                    <div style={{ fontSize:12, color:"var(--ink-muted)" }}>{a.property?.title}</div>
+                  </div>
+                </div>
+                <Chip status={a.status} />
+              </div>
+            ))
+          }
+        </Card>
+
+        {/* Notifications */}
+        <Card>
+          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
+            <h3 style={{ fontSize:18 }}>Notifications</h3>
+            <button onClick={() => nav("/notifications")} style={{ fontSize:13, color:"var(--gold-dark)", fontWeight:600, background:"none", border:"none", cursor:"pointer" }}>View All →</button>
+          </div>
+          {notifs.length === 0
+            ? <p style={{ fontSize:14, color:"var(--ink-muted)" }}>No notifications.</p>
+            : notifs.slice(0,5).map((n,i) => (
+              <div key={i} style={{ display:"flex", gap:12, padding:"12px 0", borderBottom:"1px solid var(--border)" }}>
+                <div style={{ width:8, height:8, background: n.isRead ? "var(--border)" : "var(--gold)", borderRadius:"50%", marginTop:6, flexShrink:0 }} />
+                <div>
+                  <div style={{ fontSize:14, fontWeight: n.isRead ? 400 : 600 }}>{n.title}</div>
+                  <div style={{ fontSize:12, color:"var(--ink-muted)" }}>{n.message}</div>
+                </div>
+              </div>
+            ))
+          }
+        </Card>
+      </div>
+    </div>
+  );
+}
